@@ -12,12 +12,13 @@ import Data.List (isPrefixOf, find)
 import Text.Read (readMaybe)
 import qualified Data.ByteString.Lazy as B
 import Data.ByteString.Internal (c2w)
-import Data.Maybe (catMaybes)
+import Data.Maybe (catMaybes, fromMaybe)
 import System.Directory (createDirectoryIfMissing, doesFileExist, getHomeDirectory)
 import System.FilePath (takeDirectory, (</>))
 import System.Exit (exitSuccess, exitFailure)
-import Data.Time (getCurrentTime, getCurrentTimeZone, utcToLocalTime, LocalTime(..))
-import Data.Time.LocalTime (localTimeOfDay, todHour, todMin, TimeOfDay(..))
+import Data.Time (getCurrentTime, getCurrentTimeZone, utcToLocalTime, LocalTime(..), parseTimeM, defaultTimeLocale, utctDay, addDays)
+import Data.Time.LocalTime (TimeOfDay(..))
+import Data.Time.Calendar.OrdinalDate (Day, sundayStartWeek, fromSundayStartWeek, toOrdinalDate)
 
 data Food = Food
   { name :: String 
@@ -131,7 +132,6 @@ logMeal meal = do
   path <- mealFilePath
   appendItem path meal
 
-
 data ExtendedMeal = ExtendedMeal
   { name :: String
   , portion :: Portion
@@ -154,10 +154,19 @@ instance Show ExtendedMeal where
 
 extendedMeal :: Meal -> Food -> ExtendedMeal
 extendedMeal (Meal _ portionRatio date) (Food name portion protein carbs fats) =
-  ExtendedMeal name (multiplyPortion portion portionRatio) protein carbs fats date
+  ExtendedMeal
+  name
+  (multiplyPortion portion portionRatio)
+  (round portionRatio * fromIntegral protein)
+  (round portionRatio * fromIntegral carbs)
+  (round portionRatio * fromIntegral fats)
+  date
 
 extendedMealMaybe :: Meal -> [Food] -> Maybe ExtendedMeal
 extendedMealMaybe meal = fmap (extendedMeal meal) . find ((== meal.name) . foodName) 
+
+sumMacros :: [ExtendedMeal] -> (Int, Int, Int)
+sumMacros = foldr (\(ExtendedMeal _ _ p c f _) (accp, accc, accf) -> (p + accp, c + accc, f + accf)) (0, 0, 0)
 
 calories :: Int -> Int -> Int -> Int
 calories p c f = 4 * p + 4 * c + 9 * f  
@@ -194,9 +203,7 @@ portionParser :: ReadM Portion
 portionParser = eitherReader portionReader
 
 completeName :: String -> IO [String]
-completeName prefix = do
-  items <- foods
-  pure . filter (prefix `isPrefixOf`) . map foodName $ items
+completeName prefix = filter (prefix `isPrefixOf`) . map foodName <$> foods
 
 nameCompleter :: Completer
 nameCompleter =  mkCompleter completeName
@@ -204,8 +211,7 @@ nameCompleter =  mkCompleter completeName
 data Command
   = Add String Portion Int Int Int
   | Log String Portion
-  | Show
-  deriving Show
+  | Show Timespan
 
 addParser :: Parser Command
 addParser =
@@ -258,7 +264,73 @@ logParser =
           )
 
 showParser :: Parser Command
-showParser = pure Show
+showParser = Show . fromMaybe Today <$> optional showTimespanParser
+
+showTimespanParser :: Parser Timespan
+showTimespanParser =
+      flag' Today
+        ( long "today"
+       <> help "Show today's meals"
+        )
+
+  <|> flag' Yesterday
+        ( long "yesterday"
+       <> help "Show yesterday's meals"
+        )
+
+  <|> (PastDay <$> option auto
+        ( long "pastday"
+       <> metavar "N"
+       <> help "Show meals from day N days ago"
+        ))
+
+  <|> (Date <$> option (eitherReader dayReader)
+        ( long "date"
+       <> metavar "DD.MM.YY"
+       <> help "Show meals for a specific date"
+        ))
+
+  <|> flag' PastWeek
+        ( long "pastweek"
+       <> help "Show meals from the past week"
+        )
+
+  <|> (PastDays <$> option auto
+        ( long "pastdays"
+       <> metavar "N"
+       <> help "Show meals from the past N days"
+        ))
+
+  <|> (Since <$> option (eitherReader dayReader) 
+        ( long "since"
+       <> metavar "DD.MM.YY"
+       <> help "Show meals since DD.MM.YY"
+        ))
+
+  <|> flag' CurrentWeek
+        ( long "currentweek"
+       <> help "Show meals from the current week"
+        )
+
+  <|> (Between
+        <$> option (eitherReader dayReader)
+              ( long "from"
+             <> metavar "DD.MM.YY"
+             <> help "Beginning of the date range"
+              )
+        <*> option (eitherReader dayReader)
+              ( long "to"
+             <> metavar "DD.MM.YY"
+             <> help "End of the date range"
+              )
+        )
+
+
+dayReader :: String -> Either String Day
+dayReader input =
+  case parseTimeM True defaultTimeLocale "%d.%m.%y" input of
+    Nothing  -> Left "date must have the format DD.MM.YY"
+    Just day -> Right day
 
 commandParser :: Parser Command
 commandParser =
@@ -266,6 +338,7 @@ commandParser =
     ( command "add"
         (info addParser
           (progDesc "Add a food"))
+        
    <> command "log"
         (info logParser
           (progDesc "Log a meal"))
@@ -275,6 +348,32 @@ commandParser =
           (progDesc "Show summary"))
     )
 
+data Timespan
+  = Today
+  | Yesterday
+  | PastDay Int
+  | Date Day
+  | PastWeek
+  | PastDays Int
+  | Since Day
+  | CurrentWeek
+  | Between Day Day
+  deriving (Show, Read)
+
+timespanToDateRange :: Timespan -> IO (Day, Day)
+timespanToDateRange Today = (\d -> (d, d)) <$> today
+timespanToDateRange Yesterday = (\d -> (d, d)) . addDays (-1) <$> today
+timespanToDateRange (PastDay daysAgo) = (\d -> (d, d)) . addDays (fromIntegral (-daysAgo)) <$> today
+timespanToDateRange (Date day) = pure (day, day)
+timespanToDateRange PastWeek = (\d -> (addDays (-7) d, d)) <$> today
+timespanToDateRange (PastDays daysAgo) = (\d -> (addDays (fromIntegral (-daysAgo)) d, d)) <$> today
+timespanToDateRange (Since day) = (\d -> (day, d)) <$> today
+timespanToDateRange CurrentWeek = (\d -> (d, addDays 7 d)) . (\d -> (uncurry $ fromSundayStartWeek (fst $ toOrdinalDate d)) $ sundayStartWeek d) <$> today
+timespanToDateRange (Between day1 day2) = pure (day1, day2)
+
+today :: IO Day
+today = utctDay <$> getCurrentTime
+                            
 runCommand :: Command -> IO (Either CommandError ())
 runCommand commands =
   case commands of
@@ -299,11 +398,17 @@ runCommand commands =
           logMeal meal
           pure $ Right ()
 
-    Show -> do
+    Show timespan -> do
       mealItems <- meals
       foodItems <- foods
+
+      (start, end) <- timespanToDateRange timespan 
       
-      putStr . unlines . map show . catMaybes . map (flip extendedMealMaybe $ foodItems) $ mealItems
+      let extendedMeals = filter (\(ExtendedMeal _ _ _ _ _ (LocalTime day _)) -> day >= start && day <= end) . catMaybes . map (flip extendedMealMaybe $ foodItems) $ mealItems
+
+      putStrLn . unlines . map show $ extendedMeals
+
+      putStrLn . (\(p, c ,f) -> (show $ calories p c f) ++ "kcal " ++ show p ++ "g protein " ++ show c ++ "g carbs " ++ show f ++ "g fat" ) . sumMacros $ extendedMeals
       
       pure $ Right ()
 
