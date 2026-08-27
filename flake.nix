@@ -25,7 +25,7 @@
 
           ghc = pkgs.haskellPackages.ghcWithPackages (hp:
             with hp; [
-              aeson
+              cassava
               optparse-applicative
             ]);
         in

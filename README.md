@@ -2,7 +2,7 @@
 
 ## Compile
 You should have installed one of:
- - GHC with `aeson` and `optparse-applicative`
+ - GHC with `cassava` and `optparse-applicative`
  - Nix package manager and run `nix develop` before compiling
  
 ```bash

@@ -2,39 +2,62 @@
 {-# LANGUAGE DeriveAnyClass #-}
 {-# LANGUAGE DuplicateRecordFields #-}
 {-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
 
 module Main where
 
-import Data.Aeson (FromJSON, ToJSON, decode, encode)
+import Data.Csv (FromRecord, ToRecord, DefaultOrdered, FromField(..), ToField(..), encode, decode, HasHeader (NoHeader))
 import GHC.Generics (Generic)
-import Options.Applicative
+import Options.Applicative (Parser, ReadM, Completer, Alternative((<|>)), argument, eitherReader, mkCompleter, execParser, str, metavar, completer, completeWith, optional, flag', long, help, option, auto, hsubparser, command, info, progDesc, helper, fullDesc, (<**>))
 import Data.List (isPrefixOf, find)
 import Text.Read (readMaybe)
-import qualified Data.ByteString.Lazy as B
-import Data.ByteString.Internal (c2w)
+import qualified Data.ByteString.Lazy as BS
+import qualified Data.ByteString.Char8 as BSC
 import Data.Maybe (catMaybes, fromMaybe)
 import System.Directory (createDirectoryIfMissing, doesFileExist, getHomeDirectory)
 import System.FilePath (takeDirectory, (</>))
 import System.Exit (exitSuccess, exitFailure)
-import Data.Time (getCurrentTime, getCurrentTimeZone, utcToLocalTime, LocalTime(..), parseTimeM, defaultTimeLocale, utctDay, addDays)
+import Data.Time (getCurrentTime, getCurrentTimeZone, utcToLocalTime, LocalTime(..), parseTimeM, defaultTimeLocale, utctDay, addDays, formatTime)
 import Data.Time.LocalTime (TimeOfDay(..))
 import Data.Time.Calendar.OrdinalDate (Day, sundayStartWeek, fromSundayStartWeek, toOrdinalDate)
+import Data.Vector (toList)
 
 data Food = Food
-  { name :: String 
+  { id :: Int
+  , name :: String 
   , portion :: Portion
   , protein :: Int
   , carbs :: Int
   , fats :: Int
-  } deriving (Show, Eq, Generic, FromJSON, ToJSON)
+  } deriving (Show, Eq, Generic, FromRecord, ToRecord, DefaultOrdered)
+
+foodId :: Food -> Int
+foodId food = food.id
 
 foodName :: Food -> String
 foodName food = food.name
 
+nextFoodId :: [Food] -> Int
+nextFoodId [] = 0
+nextFoodId foodItems = succ . maximum . map foodId $ foodItems
+
 data Portion
   = Units Double
   | Grams Int
-  deriving (Eq, Generic, FromJSON, ToJSON)
+  deriving (Eq, Generic)
+
+instance FromField Portion where
+  parseField raw = case last $ BSC.unpack raw of
+    'g' -> case readMaybe . init $ BSC.unpack raw of
+             Just grams -> pure $ Grams grams
+             Nothing    -> fail "Invalid gram portion"
+    _ -> case readMaybe $ BSC.unpack raw of
+             Just units -> pure $ Units units
+             Nothing    -> fail "Invalid unit portion"
+
+instance ToField Portion where
+  toField (Units units) = BSC.pack $ show units
+  toField (Grams grams) = BSC.pack $ show grams ++ "g"
 
 instance Show Portion where
   show :: Portion -> String
@@ -51,11 +74,19 @@ multiplyPortion (Units u) ratio = Units $ u * ratio
 multiplyPortion (Grams g) ratio = Grams . round $ fromIntegral g * ratio
 
 data Meal = Meal
-  { name :: String
-  , portionRatio :: Double
+  { id :: Int
   , date :: LocalTime
-  } deriving (Show, Eq, Generic, FromJSON, ToJSON)
+  , portionRatio :: Double
+  } deriving (Show, Eq, Generic, FromRecord, ToRecord, DefaultOrdered)
 
+instance FromField LocalTime where
+  parseField raw = case parseTimeM True defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Q" $ BSC.unpack raw of
+    Just t  -> pure t
+    Nothing -> fail "Invalid LocalTime"
+
+instance ToField LocalTime where
+  toField = BSC.pack . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Q"
+    
 mealFrom :: String -> Portion -> IO (Either CreateMealError Meal)
 mealFrom name portion = do
   foodItems <- foods
@@ -63,7 +94,7 @@ mealFrom name portion = do
     Just food -> case portionsRatio portion food.portion of
       Just ratio -> do
         localTime <- getCurrentLocalTime
-        pure . Right $ Meal name ratio localTime
+        pure . Right $ Meal (foodId food) localTime ratio
       Nothing -> pure . Left $ WrongPortionKind food.portion
     Nothing -> pure . Left $ FoodDoesNotExists name
   
@@ -73,10 +104,7 @@ data CreateMealError
   deriving (Show, Eq)
 
 getCurrentLocalTime :: IO LocalTime
-getCurrentLocalTime = do
-  utcTime <- getCurrentTime
-  timeZone <- getCurrentTimeZone
-  pure $ utcToLocalTime timeZone utcTime
+getCurrentLocalTime = utcToLocalTime <$> getCurrentTimeZone <*> getCurrentTime
 
 programName :: String
 programName = "myFitnessApp"
@@ -84,22 +112,21 @@ programName = "myFitnessApp"
 dataFilePath :: String -> IO FilePath
 dataFilePath filename = do
   home <- getHomeDirectory
-  pure $ home </> ".local" </> "share" </> programName </> filename
+  pure $ home </> ".local" </> "share" </> programName </> filename ++ ".csv"
 
-readItems :: FromJSON a => FilePath -> IO [a]
+readItems :: FromRecord a => FilePath -> IO [a]
 readItems path = do
   exists <- doesFileExist path
-
   if exists then do
-    rows <- B.readFile path
-    pure . catMaybes . map decode $ B.split (c2w '\n') rows
+    rows <- BS.readFile path
+    case decode NoHeader rows of
+      Left msg -> putStr msg >> pure []
+      Right vector -> pure $ toList vector
   else
     pure []
       
-appendItem :: ToJSON a => FilePath -> a -> IO ()
-appendItem path item = do
-  createDirectoryIfMissing True (takeDirectory path)
-  B.appendFile path (encode item <> B.singleton (c2w '\n'))
+appendItem :: ToRecord a => FilePath -> a -> IO ()
+appendItem path item = createDirectoryIfMissing True (takeDirectory path) >> (BS.appendFile path $ encode [item])
 
 foodFilePath :: IO FilePath
 foodFilePath = dataFilePath "foods"
@@ -128,12 +155,11 @@ meals :: IO [Meal]
 meals = mealFilePath >>= readItems
 
 logMeal :: Meal -> IO ()
-logMeal meal = do
-  path <- mealFilePath
-  appendItem path meal
+logMeal meal = mealFilePath >>= flip appendItem meal
 
 data ExtendedMeal = ExtendedMeal
-  { name :: String
+  { id :: Int
+  , name :: String
   , portion :: Portion
   , protein :: Int
   , carbs :: Int
@@ -143,7 +169,7 @@ data ExtendedMeal = ExtendedMeal
 
 instance Show ExtendedMeal where
   show :: ExtendedMeal -> String
-  show (ExtendedMeal name portion p c f (LocalTime _ (TimeOfDay hour minute _))) =
+  show (ExtendedMeal _ name portion p c f (LocalTime _ (TimeOfDay hour minute _))) =
     show hour ++ ":" ++ show minute ++ ": " ++
     name ++ " " ++
     show portion ++ " " ++
@@ -153,8 +179,9 @@ instance Show ExtendedMeal where
     show f ++ "g fat"
 
 extendedMeal :: Meal -> Food -> ExtendedMeal
-extendedMeal (Meal _ portionRatio date) (Food name portion protein carbs fats) =
+extendedMeal (Meal _ date portionRatio) (Food id name portion protein carbs fats) =
   ExtendedMeal
+  id
   name
   (multiplyPortion portion portionRatio)
   (round portionRatio * fromIntegral protein)
@@ -163,10 +190,10 @@ extendedMeal (Meal _ portionRatio date) (Food name portion protein carbs fats) =
   date
 
 extendedMealMaybe :: Meal -> [Food] -> Maybe ExtendedMeal
-extendedMealMaybe meal = fmap (extendedMeal meal) . find ((== meal.name) . foodName) 
+extendedMealMaybe meal = fmap (extendedMeal meal) . find ((== meal.id) . foodId) 
 
 sumMacros :: [ExtendedMeal] -> (Int, Int, Int)
-sumMacros = foldr (\(ExtendedMeal _ _ p c f _) (accp, accc, accf) -> (p + accp, c + accc, f + accf)) (0, 0, 0)
+sumMacros = foldr (\(ExtendedMeal _ _ _ p c f _) (accp, accc, accf) -> (p + accp, c + accc, f + accf)) (0, 0, 0)
 
 calories :: Int -> Int -> Int -> Int
 calories p c f = 4 * p + 4 * c + 9 * f  
@@ -378,7 +405,8 @@ runCommand :: Command -> IO (Either CommandError ())
 runCommand commands =
   case commands of
     Add food portion protein carbs fats -> do
-      result <- addFood $ Food food portion protein carbs fats
+      foodItems <- foods
+      result <- addFood $ Food (nextFoodId foodItems) food portion protein carbs fats
       case result of
         Left (FoodAlreadyExists foodname) -> do
           putStrLn $ foodname ++ " already exists."
@@ -399,12 +427,11 @@ runCommand commands =
           pure $ Right ()
 
     Show timespan -> do
-      mealItems <- meals
       foodItems <- foods
 
       (start, end) <- timespanToDateRange timespan 
       
-      let extendedMeals = filter (\(ExtendedMeal _ _ _ _ _ (LocalTime day _)) -> day >= start && day <= end) . catMaybes . map (flip extendedMealMaybe $ foodItems) $ mealItems
+      extendedMeals <- filter (\(ExtendedMeal _ _ _ _ _ _ (LocalTime day _)) -> day >= start && day <= end) . catMaybes . map (flip extendedMealMaybe $ foodItems) <$> meals
 
       putStrLn . unlines . map show $ extendedMeals
 
