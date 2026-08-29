@@ -44,7 +44,3 @@ extendedMealMaybe meal@(Meal id _ _) = fmap (extendedMeal meal) . find ((== id) 
 
 sumMacros :: [ExtendedMeal] -> (Int, Int, Int)
 sumMacros = foldr (\(ExtendedMeal _ _ _ p c f _) (accp, accc, accf) -> (p + accp, c + accc, f + accf)) (0, 0, 0)
-
-calories :: Int -> Int -> Int -> Int
-calories p c f = 4 * p + 4 * c + 9 * f  
-    

@@ -6,6 +6,7 @@ import Data.Csv (FromRecord, ToRecord, DefaultOrdered)
 import GHC.Generics (Generic)
 import Portion
 import FileOperations
+import ShowUtils
 
 data Food = Food
   { id :: Int
@@ -14,7 +15,18 @@ data Food = Food
   , protein :: Int
   , carbs :: Int
   , fats :: Int
-  } deriving (Show, Eq, Generic, FromRecord, ToRecord, DefaultOrdered)
+  } deriving (Eq, Generic, FromRecord, ToRecord, DefaultOrdered)
+
+showFoods :: [Food] -> String
+showFoods foodItems = renderTable [AlignLeft, AlignRight, AlignRight, AlignRight, AlignRight, AlignRight] ["Food", "Portion", "Calories", "Protein", "Carbs", "Fats"]
+    [ [ name
+      , show portion
+      , show (calories protein carbs fats) ++ "kcal"
+      , show protein ++ "g"
+      , show carbs   ++ "g"
+      , show fats    ++ "g"
+      ] | (Food _ name portion protein carbs fats) <- foodItems
+    ]
 
 foodId :: Food -> Int
 foodId (Food id _ _ _ _ _) = id
@@ -25,7 +37,6 @@ foodName (Food _ name _ _ _ _) = name
 nextFoodId :: [Food] -> Int
 nextFoodId [] = 0
 nextFoodId foodItems = succ . maximum . map foodId $ foodItems
-
 
 foodFilePath :: IO FilePath
 foodFilePath = dataFilePath "foods"
@@ -46,3 +57,6 @@ addFood food@(Food _ name _ _ _ _) = do
 data AddFoodError
   = FoodAlreadyExists String
   deriving (Show, Eq)
+
+calories :: Int -> Int -> Int -> Int
+calories p c f = 4 * p + 4 * c + 9 * f  

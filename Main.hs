@@ -19,6 +19,7 @@ nameCompleter = mkCompleter completeName
 
 data Command
   = Add String Portion Int Int Int
+  | Types
   | Log String Portion
   | Show Timespan
 
@@ -147,6 +148,9 @@ commandParser =
     ( command "add"
         (info addParser
           (progDesc "Add a food"))
+   <> command "types"
+        (info (pure Types)
+          (progDesc "Show types of food"))
         
    <> command "log"
         (info logParser
@@ -194,6 +198,11 @@ runCommand commands =
           putStrLn $ foodname ++ " already exists."
           pure $ Left Error
         Right () -> pure $ Right ()
+
+    Types -> do
+      foodItems <- foods
+      putStr $ showFoods foodItems
+      pure $ Right ()
 
     Log food portion -> do
       mealResult <- mealFrom food portion
