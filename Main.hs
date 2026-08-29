@@ -178,10 +178,10 @@ timespanToDateRange Today               = (\d -> (d, d)) <$> today
 timespanToDateRange Yesterday           = (\d -> (d, d)) . addDays (-1) <$> today
 timespanToDateRange (PastDay daysAgo)   = (\d -> (d, d)) . addDays (fromIntegral (-daysAgo)) <$> today
 timespanToDateRange (Date day)          = pure (day, day)
-timespanToDateRange PastWeek            = (\d -> (addDays (-7) d, d)) <$> today
+timespanToDateRange PastWeek            = (\d -> (addDays (-6) d, d)) <$> today
 timespanToDateRange (PastDays daysAgo)  = (\d -> (addDays (fromIntegral (-daysAgo)) d, d)) <$> today
 timespanToDateRange (Since day)         = (\d -> (day, d)) <$> today
-timespanToDateRange CurrentWeek         = (\d -> (d, addDays 7 d)) . (\d -> (uncurry $ fromSundayStartWeek (fst $ toOrdinalDate d)) $ sundayStartWeek d) <$> today
+timespanToDateRange CurrentWeek         = (\d -> (d, addDays 6 d)) . (\d -> (fromSundayStartWeek (fst . toOrdinalDate $ d) . fst . sundayStartWeek $ d) 0) <$> today
 timespanToDateRange (Between day1 day2) = pure (day1, day2)
 
 today :: IO Day
@@ -220,7 +220,7 @@ runCommand commands =
     Show timespan -> do
       foodItems <- foods
 
-      (start, end) <- timespanToDateRange timespan 
+      (start, end) <- timespanToDateRange timespan
       
       extendedMeals <- filter (\(ExtendedMeal _ _ _ _ _ _ (LocalTime day _)) -> day >= start && day <= end) . catMaybes . map (flip extendedMealMaybe $ foodItems) <$> meals
 
