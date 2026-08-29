@@ -34,9 +34,9 @@ extendedMeal (Meal _ date portionRatio) (Food id name portion protein carbs fats
   id
   name
   (multiplyPortion portion portionRatio)
-  (round portionRatio * fromIntegral protein)
-  (round portionRatio * fromIntegral carbs)
-  (round portionRatio * fromIntegral fats)
+  (round $ portionRatio * fromIntegral protein)
+  (round $ portionRatio * fromIntegral carbs)
+  (round $ portionRatio * fromIntegral fats)
   date
 
 extendedMealMaybe :: Meal -> [Food] -> Maybe ExtendedMeal
