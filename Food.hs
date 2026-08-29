@@ -15,7 +15,7 @@ data Food = Food
   , protein :: Int
   , carbs :: Int
   , fats :: Int
-  } deriving (Eq, Generic, FromRecord, ToRecord, DefaultOrdered)
+  } deriving (Generic, FromRecord, ToRecord, DefaultOrdered)
 
 showFoods :: [Food] -> String
 showFoods foodItems = renderTable [AlignLeft, AlignRight, AlignRight, AlignRight, AlignRight, AlignRight] ["Food", "Portion", "Calories", "Protein", "Carbs", "Fats"]
@@ -56,7 +56,6 @@ addFood food@(Food _ name _ _ _ _) = do
    
 data AddFoodError
   = FoodAlreadyExists String
-  deriving (Show, Eq)
 
 calories :: Int -> Int -> Int -> Int
 calories p c f = 4 * p + 4 * c + 9 * f  

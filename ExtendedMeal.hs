@@ -6,6 +6,7 @@ import Data.Time.LocalTime (TimeOfDay(..))
 import Food
 import Portion
 import Meal
+import ShowUtils
 
 data ExtendedMeal = ExtendedMeal
   { id :: Int
@@ -15,18 +16,19 @@ data ExtendedMeal = ExtendedMeal
   , carbs :: Int
   , fats :: Int
   , date :: LocalTime
-  } deriving (Eq)
+  }
 
-instance Show ExtendedMeal where
-  show :: ExtendedMeal -> String
-  show (ExtendedMeal _ name portion p c f (LocalTime _ (TimeOfDay hour minute _))) =
-    show hour ++ ":" ++ show minute ++ ": " ++
-    name ++ " " ++
-    show portion ++ " " ++
-    show (calories p c f) ++ "kcal " ++
-    show p ++ "g protein " ++ 
-    show c ++ "g carbs " ++
-    show f ++ "g fat"
+showExtendedMeals :: [ExtendedMeal] -> String
+showExtendedMeals mealItems = renderTable [AlignRight, AlignLeft, AlignRight, AlignRight, AlignRight, AlignRight, AlignRight] ["Time", "Food", "Portion", "Calories", "Protein", "Carbs", "Fats"]
+    [ [ show hour ++ ":" ++ (if minute < 10 then "0" else "") ++ show minute
+      , name
+      , show portion
+      , show (calories protein carbs fats) ++ "kcal"
+      , show protein ++ "g"
+      , show carbs   ++ "g"
+      , show fats    ++ "g"
+      ] | (ExtendedMeal _ name portion protein carbs fats (LocalTime _ (TimeOfDay hour minute _))) <- mealItems
+    ]
 
 extendedMeal :: Meal -> Food -> ExtendedMeal
 extendedMeal (Meal _ date portionRatio) (Food id name portion protein carbs fats) =

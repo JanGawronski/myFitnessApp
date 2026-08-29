@@ -9,7 +9,7 @@ import qualified Data.ByteString.Char8 as BSC
 data Portion
   = Units Double
   | Grams Int
-  deriving (Eq, Generic)
+  deriving (Generic)
 
 instance FromField Portion where
   parseField raw = case last $ BSC.unpack raw of

@@ -15,7 +15,7 @@ data Meal = Meal
   { id :: Int
   , date :: LocalTime
   , portionRatio :: Double
-  } deriving (Show, Eq, Generic, FromRecord, ToRecord, DefaultOrdered)
+  } deriving (Generic, FromRecord, ToRecord, DefaultOrdered)
 
 mealId :: Meal -> Int
 mealId (Meal id _ _) = id
@@ -42,7 +42,6 @@ mealFrom name portion = do
 data CreateMealError
   = FoodDoesNotExists String
   | WrongPortionKind Portion
-  deriving (Show, Eq)
 
 getCurrentLocalTime :: IO LocalTime
 getCurrentLocalTime = utcToLocalTime <$> getCurrentTimeZone <*> getCurrentTime

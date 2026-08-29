@@ -171,7 +171,6 @@ data Timespan
   | Since Day
   | CurrentWeek
   | Between Day Day
-  deriving (Show, Read)
 
 timespanToDateRange :: Timespan -> IO (Day, Day)
 timespanToDateRange Today               = (\d -> (d, d)) <$> today
@@ -224,7 +223,7 @@ runCommand commands =
       
       extendedMeals <- filter (\(ExtendedMeal _ _ _ _ _ _ (LocalTime day _)) -> day >= start && day <= end) . catMaybes . map (flip extendedMealMaybe $ foodItems) <$> meals
 
-      putStrLn . unlines . map show $ extendedMeals
+      putStrLn . showExtendedMeals $ extendedMeals
 
       putStrLn . (\(p, c ,f) -> (show $ calories p c f) ++ "kcal " ++ show p ++ "g protein " ++ show c ++ "g carbs " ++ show f ++ "g fat" ) . sumMacros $ extendedMeals
       
@@ -232,7 +231,6 @@ runCommand commands =
 
 data CommandError
   = Error
-  deriving (Show, Eq)
 
 main :: IO ()
 main = do
