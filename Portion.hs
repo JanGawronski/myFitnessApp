@@ -4,7 +4,7 @@ import Data.Csv (FromField(..), ToField(..))
 import GHC.Generics (Generic)
 import Options.Applicative (ReadM, eitherReader)
 import Text.Read (readMaybe)
-import qualified Data.ByteString.Char8 as BSC
+import Data.ByteString.Char8 (pack, unpack)
 
 data Portion
   = Units Double
@@ -12,17 +12,17 @@ data Portion
   deriving (Generic)
 
 instance FromField Portion where
-  parseField raw = case last $ BSC.unpack raw of
-    'g' -> case readMaybe . init $ BSC.unpack raw of
+  parseField raw = case last $ unpack raw of
+    'g' -> case readMaybe . init $ unpack raw of
              Just grams -> pure $ Grams grams
              Nothing    -> fail "Invalid gram portion"
-    _ -> case readMaybe $ BSC.unpack raw of
+    _ -> case readMaybe $ unpack raw of
              Just units -> pure $ Units units
              Nothing    -> fail "Invalid unit portion"
 
 instance ToField Portion where
-  toField (Units units) = BSC.pack $ show units
-  toField (Grams grams) = BSC.pack $ show grams ++ "g"
+  toField (Units units) = pack $ show units
+  toField (Grams grams) = pack $ show grams ++ "g"
 
 instance Show Portion where
   show :: Portion -> String

@@ -24,6 +24,6 @@ readItems path = do
       Right vector -> pure $ toList vector
   else
     pure []
-      
+
 appendItem :: ToRecord a => FilePath -> a -> IO ()
 appendItem path item = createDirectoryIfMissing True (takeDirectory path) >> (BS.appendFile path $ encode [item])

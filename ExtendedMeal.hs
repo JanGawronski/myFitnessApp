@@ -1,12 +1,16 @@
 module ExtendedMeal where
 
+import Options.Applicative (Parser, optional)
 import Data.List (find)
 import Data.Time (LocalTime(..), )
 import Data.Time.LocalTime (TimeOfDay(..))
+import Data.Maybe (catMaybes, fromMaybe)
 import Food
 import Portion
 import Meal
 import ShowUtils
+import TimeUtils
+import CommandUtils
 
 data ExtendedMeal = ExtendedMeal
   { id :: Int
@@ -31,9 +35,9 @@ showExtendedMeals mealItems = renderTable [AlignRight, AlignLeft, AlignRight, Al
     ]
 
 extendedMeal :: Meal -> Food -> ExtendedMeal
-extendedMeal (Meal _ date portionRatio) (Food id name portion protein carbs fats) =
+extendedMeal (Meal _ date portionRatio) (Food fid name portion protein carbs fats) =
   ExtendedMeal
-  id
+  fid
   name
   (multiplyPortion portion portionRatio)
   (round $ portionRatio * fromIntegral protein)
@@ -42,7 +46,19 @@ extendedMeal (Meal _ date portionRatio) (Food id name portion protein carbs fats
   date
 
 extendedMealMaybe :: Meal -> [Food] -> Maybe ExtendedMeal
-extendedMealMaybe meal@(Meal id _ _) = fmap (extendedMeal meal) . find ((== id) . foodId) 
+extendedMealMaybe meal@(Meal mid _ _) = fmap (extendedMeal meal) . find ((== mid) . foodId) 
 
 sumMacros :: [ExtendedMeal] -> (Int, Int, Int)
 sumMacros = foldr (\(ExtendedMeal _ _ _ p c f _) (accp, accc, accf) -> (p + accp, c + accc, f + accf)) (0, 0, 0)
+
+showParser :: Parser FoodCommand
+showParser = Show . fromMaybe Today <$> optional showTimespanParser
+
+showMealsHandler :: Timespan -> IO (Either CommandError ())
+showMealsHandler timespan = do
+      foodItems <- foods
+      (start, end) <- timespanToDateRange timespan
+      extendedMeals <- filter (\(ExtendedMeal _ _ _ _ _ _ (LocalTime day _)) -> day >= start && day <= end) . catMaybes . map (flip extendedMealMaybe $ foodItems) <$> meals
+      putStrLn . showExtendedMeals $ extendedMeals
+      putStrLn . (\(p, c ,f) -> (show $ calories p c f) ++ "kcal " ++ show p ++ "g protein " ++ show c ++ "g carbs " ++ show f ++ "g fat" ) . sumMacros $ extendedMeals
+      pure $ Right ()
