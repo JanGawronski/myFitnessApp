@@ -8,6 +8,8 @@ import CommandUtils
 import ExerciseCategory
 import ExerciseType
 import Workout
+import Weight
+import Weight (showWeightParser)
 
 commandParser :: Parser Command
 commandParser =
@@ -18,6 +20,9 @@ commandParser =
    <> command "exercise"
         (info exerciseCommandParser
           (progDesc "Exercise-related commands"))
+   <> command "weight"
+        (info weightCommandParser
+          (progDesc "Weight-related commands"))
    )
 
 foodCommandParser :: Parser Command
@@ -83,6 +88,17 @@ exerciseCategoryCommandParser =
         (info (pure ShowExerciseCategories)
           (progDesc "Show exercise categories"))
    )
+
+weightCommandParser :: Parser Command
+weightCommandParser =
+  hsubparser
+    (  command "log"
+         (info logWeightParser
+           (progDesc "Log weight"))
+    <> command "show"
+         (info showWeightParser
+           (progDesc "Show weight history"))
+    )
   
 runCommand :: Command -> IO (Either CommandError ())
 runCommand commands = case commands of
@@ -96,6 +112,8 @@ runCommand commands = case commands of
   ShowExerciseTypes                           -> showExerciseTypesHandler
   LogWorkout name weight reps                 -> logWorkoutHandler name weight reps
   ShowWorkouts timespan                       -> showWorkoutsHandler timespan
+  LogWeight weight                            -> logWeightHandler weight
+  ShowWeight timespan                         -> showWeightHandler timespan
 
 main :: IO ()
 main = do
