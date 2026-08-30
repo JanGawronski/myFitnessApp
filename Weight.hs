@@ -2,13 +2,12 @@
 
 module Weight where
 
-import Data.Csv (FromRecord, ToRecord, FromField(..), ToField(..))
+import Data.Csv (FromRecord, ToRecord)
 import Options.Applicative (Completer, Parser, mkCompleter, argument, metavar, completer, optional, auto) 
 import GHC.Generics (Generic)
 import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
-import Data.ByteString.Char8 (pack, unpack)
-import Data.Time (LocalTime(..), parseTimeM, defaultTimeLocale, formatTime, utcToLocalTime, getCurrentTimeZone, getCurrentTime)
+import Data.Time (LocalTime(..), utcToLocalTime, getCurrentTimeZone, getCurrentTime)
 import FileOperations
 import CommandUtils
 import TimeUtils
@@ -28,14 +27,6 @@ showWeight weightItems = renderTable [AlignRight, AlignRight] ["Date", "Weight"]
       , show value ++ "kg"
       ] | (Weight (LocalTime day _) value) <- weightItems
     ]
-
-instance FromField LocalTime where
-  parseField raw = case parseTimeM True defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Q" $ unpack raw of
-    Just t  -> pure t
-    Nothing -> fail "Invalid LocalTime"
-
-instance ToField LocalTime where
-  toField = pack . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Q"
     
 getCurrentLocalTime :: IO LocalTime
 getCurrentLocalTime = utcToLocalTime <$> getCurrentTimeZone <*> getCurrentTime

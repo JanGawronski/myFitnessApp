@@ -2,13 +2,12 @@
 
 module Meal where
 
-import Data.Csv (FromRecord, ToRecord, FromField(..), ToField(..))
+import Data.Csv (FromRecord, ToRecord)
 import Options.Applicative (Completer, Parser, mkCompleter, argument, eitherReader, str, metavar, completer, completeWith, optional) 
 import GHC.Generics (Generic)
 import Data.List (find, isPrefixOf, groupBy)
 import Data.Maybe (fromMaybe)
-import Data.ByteString.Char8 (pack, unpack)
-import Data.Time (LocalTime(..), TimeOfDay(..), parseTimeM, defaultTimeLocale, formatTime, utcToLocalTime, getCurrentTimeZone, getCurrentTime, Day)
+import Data.Time (LocalTime(..), TimeOfDay(..), utcToLocalTime, getCurrentTimeZone, getCurrentTime, Day)
 import Portion
 import Food
 import FileOperations
@@ -42,14 +41,6 @@ mealId (Meal mid _ _) = mid
 
 mealDay :: Meal -> Day
 mealDay (Meal _ (LocalTime day _) _) = day
-
-instance FromField LocalTime where
-  parseField raw = case parseTimeM True defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Q" $ unpack raw of
-    Just t  -> pure t
-    Nothing -> fail "Invalid LocalTime"
-
-instance ToField LocalTime where
-  toField = pack . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Q"
     
 mealFrom :: String -> Portion -> IO (Either CreateMealError Meal)
 mealFrom name portion = do

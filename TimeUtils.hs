@@ -1,8 +1,10 @@
 module TimeUtils where
 
 import Options.Applicative (Parser, Alternative((<|>)), flag', long, help, option, auto, metavar, eitherReader)
-import Data.Time (getCurrentTime, parseTimeM, defaultTimeLocale, utctDay, addDays)
+import Data.Time (getCurrentTime, parseTimeM, defaultTimeLocale, utctDay, addDays, LocalTime, formatTime)
 import Data.Time.Calendar.OrdinalDate (Day, sundayStartWeek, fromSundayStartWeek, toOrdinalDate)
+import Data.Csv (FromField(..), ToField(..))
+import Data.ByteString.Char8 (pack, unpack)
 
 data Timespan
   = Today
@@ -93,3 +95,11 @@ showTimespanParser =
              <> help "End of the date range"
               )
         )
+
+instance FromField LocalTime where
+  parseField raw = case parseTimeM True defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Q" $ unpack raw of
+    Just t  -> pure t
+    Nothing -> fail "Invalid LocalTime"
+
+instance ToField LocalTime where
+  toField = pack . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Q"

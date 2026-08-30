@@ -9,7 +9,6 @@ import ExerciseCategory
 import ExerciseType
 import Workout
 import Weight
-import Weight (showWeightParser)
 
 commandParser :: Parser Command
 commandParser =

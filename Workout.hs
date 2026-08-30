@@ -2,20 +2,19 @@
 
 module Workout where
 
-import Data.Csv (FromRecord, ToRecord, FromField(..), ToField(..))
+import Data.Csv (FromRecord, ToRecord)
 import Options.Applicative (Completer, Parser, mkCompleter, argument, str, metavar, completer, completeWith, optional, auto) 
 import GHC.Generics (Generic)
 import Data.List (find, isPrefixOf, groupBy)
+import Control.Monad (forM_)
 import Data.Maybe (fromMaybe)
-import Data.ByteString.Char8 (pack, unpack)
-import Data.Time (LocalTime(..), TimeOfDay(..), parseTimeM, defaultTimeLocale, formatTime, utcToLocalTime, getCurrentTimeZone, getCurrentTime, Day)
+import Data.Time (LocalTime(..), TimeOfDay(..), utcToLocalTime, getCurrentTimeZone, getCurrentTime, Day)
 import FileOperations
 import CommandUtils
 import TimeUtils
 import ShowUtils
 import ExerciseCategory
 import ExerciseType
-import Control.Monad (forM_)
 
 data Workout = Workout
   { id     :: Int
@@ -28,26 +27,18 @@ workoutDay :: Workout -> Day
 workoutDay (Workout _ (LocalTime day _) _ _) = day
 
 showWorkouts :: [ExerciseCategory] -> [ExerciseType] -> [Workout] -> String
-showWorkouts categories types workouts = renderTable [AlignRight, AlignLeft, AlignLeft, AlignRight, AlignRight] ["Date", "Category", "Name", "Weight", "Reps"]
+showWorkouts categories types workoutItems = renderTable [AlignRight, AlignLeft, AlignLeft, AlignRight, AlignRight] ["Date", "Category", "Name", "Weight", "Reps"]
     [ [ show hour ++ ":" ++ (if minute < 10 then "0" else "") ++ show minute
       , cname
       , tname
       , show weight ++ "kg"
       , show reps
-      ] | (Workout twid (LocalTime _ (TimeOfDay hour minute _)) weight reps) <- workouts,
+      ] | (Workout twid (LocalTime _ (TimeOfDay hour minute _)) weight reps) <- workoutItems,
           (ExerciseType tid ceid tname) <- types,
           (ExerciseCategory cid cname) <- categories,
           twid == tid, ceid == cid
     ]
 
-instance FromField LocalTime where
-  parseField raw = case parseTimeM True defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Q" $ unpack raw of
-    Just t  -> pure t
-    Nothing -> fail "Invalid LocalTime"
-
-instance ToField LocalTime where
-  toField = pack . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Q"
-    
 workoutFrom :: String -> Int -> Int -> IO (Either CreateWorkoutError Workout)
 workoutFrom name weight reps = do
   types <- exerciseTypes
