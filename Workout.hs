@@ -5,16 +5,17 @@ module Workout where
 import Data.Csv (FromRecord, ToRecord, FromField(..), ToField(..))
 import Options.Applicative (Completer, Parser, mkCompleter, argument, str, metavar, completer, completeWith, optional, auto) 
 import GHC.Generics (Generic)
-import Data.List (find, isPrefixOf)
+import Data.List (find, isPrefixOf, groupBy)
 import Data.Maybe (fromMaybe)
 import Data.ByteString.Char8 (pack, unpack)
-import Data.Time (LocalTime(..), TimeOfDay(..), parseTimeM, defaultTimeLocale, formatTime, utcToLocalTime, getCurrentTimeZone, getCurrentTime)
+import Data.Time (LocalTime(..), TimeOfDay(..), parseTimeM, defaultTimeLocale, formatTime, utcToLocalTime, getCurrentTimeZone, getCurrentTime, Day)
 import FileOperations
 import CommandUtils
 import TimeUtils
 import ShowUtils
 import ExerciseCategory
 import ExerciseType
+import Control.Monad (forM_)
 
 data Workout = Workout
   { id     :: Int
@@ -22,6 +23,9 @@ data Workout = Workout
   , weight :: Int
   , reps   :: Int
   } deriving (Generic, FromRecord, ToRecord)
+
+workoutDay :: Workout -> Day
+workoutDay (Workout _ (LocalTime day _) _ _) = day
 
 showWorkouts :: [ExerciseCategory] -> [ExerciseType] -> [Workout] -> String
 showWorkouts categories types workouts = renderTable [AlignRight, AlignLeft, AlignLeft, AlignRight, AlignRight] ["Date", "Category", "Name", "Weight", "Reps"]
@@ -110,5 +114,13 @@ showWorkoutsHandler timespan = do
       categories   <- exerciseCategories
       (start, end) <- timespanToDateRange timespan
       workoutItems <- filter (\(Workout _ (LocalTime day _) _ _) -> day >= start && day <= end) <$> workouts
-      putStrLn $ showWorkouts categories types workoutItems
+      case groupBy (\(Workout _ (LocalTime day1 _) _ _) (Workout _ (LocalTime day2 _) _ _) -> day1 == day2) workoutItems of
+        [singleDay] -> do
+          putStrLn $ showWorkouts categories types singleDay
+        coupleDays -> do
+          forM_ coupleDays $ \day -> do
+            case day of
+              workout : _ -> putStrLn . show $ workoutDay workout
+              _        -> pure ()
+            putStrLn $ showWorkouts categories types day
       pure $ Right ()

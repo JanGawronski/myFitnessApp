@@ -5,16 +5,17 @@ module Meal where
 import Data.Csv (FromRecord, ToRecord, FromField(..), ToField(..))
 import Options.Applicative (Completer, Parser, mkCompleter, argument, eitherReader, str, metavar, completer, completeWith, optional) 
 import GHC.Generics (Generic)
-import Data.List (find, isPrefixOf)
+import Data.List (find, isPrefixOf, groupBy)
 import Data.Maybe (fromMaybe)
 import Data.ByteString.Char8 (pack, unpack)
-import Data.Time (LocalTime(..), TimeOfDay(..), parseTimeM, defaultTimeLocale, formatTime, utcToLocalTime, getCurrentTimeZone, getCurrentTime)
+import Data.Time (LocalTime(..), TimeOfDay(..), parseTimeM, defaultTimeLocale, formatTime, utcToLocalTime, getCurrentTimeZone, getCurrentTime, Day)
 import Portion
 import Food
 import FileOperations
 import CommandUtils
 import TimeUtils
 import ShowUtils
+import Control.Monad (forM_)
 
 data Meal = Meal
   { id :: Int
@@ -38,6 +39,9 @@ showMeals foodItems mealItems = renderTable [AlignRight, AlignLeft, AlignRight, 
 
 mealId :: Meal -> Int
 mealId (Meal mid _ _) = mid
+
+mealDay :: Meal -> Day
+mealDay (Meal _ (LocalTime day _) _) = day
 
 instance FromField LocalTime where
   parseField raw = case parseTimeM True defaultTimeLocale "%Y-%m-%dT%H:%M:%S%Q" $ unpack raw of
@@ -131,11 +135,29 @@ sumMacros foodItems mealItems = foldr (\(p, c, f) (accp, accc, accf) -> (p + acc
 showMealsParser :: Parser Command
 showMealsParser = ShowMeals . fromMaybe Today <$> optional showTimespanParser
 
+showMacros :: Int -> Int -> Int -> String
+showMacros p c f = (show $ calories p c f) ++ "kcal " ++ show p ++ "g protein " ++ show c ++ "g carbs " ++ show f ++ "g fat" 
+
 showMealsHandler :: Timespan -> IO (Either CommandError ())
 showMealsHandler timespan = do
       foodItems <- foods
       (start, end) <- timespanToDateRange timespan
       mealItems <- filter (\(Meal _ (LocalTime day _) _) -> day >= start && day <= end) <$> meals
-      putStrLn $ showMeals foodItems mealItems
-      putStrLn . (\(p, c ,f) -> (show $ calories p c f) ++ "kcal " ++ show p ++ "g protein " ++ show c ++ "g carbs " ++ show f ++ "g fat" ) $ sumMacros foodItems mealItems
+      case groupBy (\(Meal _ (LocalTime day1 _) _) (Meal _ (LocalTime day2 _) _) -> day1 == day2) mealItems of
+        [singleDay] -> do
+          putStrLn $ showMeals foodItems singleDay
+          putStrLn . (\(p, c ,f) -> showMacros p c f) $ sumMacros foodItems singleDay
+        coupleDays -> do
+          forM_ coupleDays $ \day -> do
+            case day of
+              meal : _ -> putStrLn . show $ mealDay meal
+              _        -> pure ()
+            putStr $ showMeals foodItems day
+            putStrLn . (\(p, c ,f) -> showMacros p c f) $ sumMacros foodItems day
+            putStrLn ""
+          putStrLn . (\(p, c ,f) -> showMacros
+                       (multiplyMacro p (1 / (fromIntegral $ length coupleDays)))
+                       (multiplyMacro c (1 / (fromIntegral $ length coupleDays)))
+                       (multiplyMacro f (1 / (fromIntegral $ length coupleDays))))
+                       $ sumMacros foodItems mealItems
       pure $ Right ()
