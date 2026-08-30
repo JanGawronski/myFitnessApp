@@ -1,7 +1,6 @@
 module Portion where
 
 import Data.Csv (FromField(..), ToField(..))
-import GHC.Generics (Generic)
 import Options.Applicative (ReadM, eitherReader)
 import Text.Read (readMaybe)
 import Data.ByteString.Char8 (pack, unpack)
@@ -9,7 +8,6 @@ import Data.ByteString.Char8 (pack, unpack)
 data Portion
   = Units Double
   | Grams Int
-  deriving (Generic)
 
 instance FromField Portion where
   parseField raw = case last $ unpack raw of

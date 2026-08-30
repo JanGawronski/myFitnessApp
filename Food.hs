@@ -2,8 +2,8 @@
 
 module Food where
 
-import Data.Csv (FromRecord, ToRecord, DefaultOrdered)
-import Options.Applicative (Parser, argument, eitherReader, mkCompleter, str, metavar, completeWith, auto)
+import Data.Csv (FromRecord, ToRecord)
+import Options.Applicative (Parser, argument, eitherReader, str, metavar, completeWith, auto)
 import GHC.Generics (Generic)
 import Portion
 import FileOperations
@@ -17,7 +17,7 @@ data Food = Food
   , protein :: Int
   , carbs :: Int
   , fats :: Int
-  } deriving (Generic, FromRecord, ToRecord, DefaultOrdered)
+  } deriving (Generic, FromRecord, ToRecord)
 
 showFoods :: [Food] -> String
 showFoods foodItems = renderTable [AlignLeft, AlignRight, AlignRight, AlignRight, AlignRight, AlignRight] ["Food", "Portion", "Calories", "Protein", "Carbs", "Fats"]
@@ -62,9 +62,9 @@ data AddFoodError
 calories :: Int -> Int -> Int -> Int
 calories p c f = 4 * p + 4 * c + 9 * f  
 
-addParser :: Parser FoodCommand
-addParser =
-  Add
+addFoodParser :: Parser Command
+addFoodParser =
+  AddFoodType
     <$> argument str
           ( metavar "NAME"
           )

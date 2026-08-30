@@ -3,12 +3,19 @@ module CommandUtils where
 import Portion
 import TimeUtils
 
-data FoodCommand
-  = Add String Portion Int Int Int
-  | Types
-  | Log String Portion
-  | Show Timespan
-
+data Command
+  = AddFoodType String Portion Int Int Int
+  | ShowFoodTypes
+  | LogMeal String Portion
+  | ShowMeals Timespan
+  | AddExerciseCategory String
+  | ShowExerciseCategories
+  | AddExerciseType String String
+  | ShowExerciseTypes
+  | LogWorkout String Int Int
+  | ShowWorkouts Timespan
+  | LogWeight Double
+  | ShowWeight Timespan
 
 data CommandError
   = Error
