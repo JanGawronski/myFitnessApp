@@ -42,7 +42,7 @@ jobs:
       - name: Compile
         run: |
           rm -rf out
-          ghc Main.hs -package-env . -O2 -o "${{ matrix.name }}" -outputdir out
+          ghc Main.hs -O2 -o "${{ matrix.name }}" -outputdir out
 
       - name: Upload executable
         uses: actions/upload-artifact@v4
