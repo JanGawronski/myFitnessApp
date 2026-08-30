@@ -1,0 +1,88 @@
+name: Build and release
+
+on:
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      matrix:
+        include:
+          - name: myFitnessApp
+            os: ubuntu-latest
+
+          - name: myFitnessApp-macos
+            os: macos-14
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install GHC
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: "9.6"
+          cabal-version: "latest"
+
+      - name: Install Haskell dependencies
+        run: |
+          cabal update
+          cabal install --lib --package-env . \
+            optparse-applicative \
+            cassava
+
+      - name: Compile
+        run: |
+          rm -rf out
+          ghc Main.hs -package-env . -O2 -o "${{ matrix.name }}" -outputdir out
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.name }}
+
+  release:
+    name: Create GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download executables
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create checksums
+        run: |
+          cd dist
+          sha256sum myFitnessApp* > SHA256SUMS
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: master-${{ github.sha }}
+          name: Master build ${{ github.sha }}
+          generate_release_notes: true
+          body: |
+            Automated builds for commit:
+
+            `${{ github.sha }}`
+
+            Platforms:
+
+            - Linux x86_64
+            - macOS ARM64
+          files: |
+            dist/myFitnessApp
+            dist/myFitnessApp-macos
+            dist/SHA256SUMS
