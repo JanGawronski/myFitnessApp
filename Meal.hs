@@ -135,6 +135,7 @@ showMealsHandler timespan = do
       (start, end) <- timespanToDateRange timespan
       mealItems <- filter (\(Meal _ (LocalTime day _) _) -> day >= start && day <= end) <$> meals
       case groupBy (\(Meal _ (LocalTime day1 _) _) (Meal _ (LocalTime day2 _) _) -> day1 == day2) mealItems of
+        [] -> putStrLn "No meals during this timespan"
         [singleDay] -> do
           putStrLn $ showMeals foodItems singleDay
           putStrLn . (\(p, c ,f) -> showMacros p c f) $ sumMacros foodItems singleDay

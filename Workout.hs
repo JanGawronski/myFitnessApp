@@ -106,6 +106,7 @@ showWorkoutsHandler timespan = do
       (start, end) <- timespanToDateRange timespan
       workoutItems <- filter (\(Workout _ (LocalTime day _) _ _) -> day >= start && day <= end) <$> workouts
       case groupBy (\(Workout _ (LocalTime day1 _) _ _) (Workout _ (LocalTime day2 _) _ _) -> day1 == day2) workoutItems of
+        [] -> putStrLn "No workouts during this timespan"
         [singleDay] -> do
           putStrLn $ showWorkouts categories types singleDay
         coupleDays -> do
